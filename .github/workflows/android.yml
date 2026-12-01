@@ -1,0 +1,51 @@
+
+name: Build SmsGuard 3.8 APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'SmsGuard_3_8.zip'
+      - '.github/workflows/android.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project
+        run: |
+          unzip -o SmsGuard_3_8.zip -d source
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Find Gradle project
+        run: |
+          find source -name settings.gradle -o -name settings.gradle.kts
+
+      - name: Build APK
+        run: |
+          cd source
+          PROJECT_DIR=$(find . -name settings.gradle -o -name settings.gradle.kts | head -1 | xargs dirname)
+          cd "$PROJECT_DIR"
+          gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmsGuard-3.8-APK
+          path: source/**/build/outputs/apk/debug/*.apk
