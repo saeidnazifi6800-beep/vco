@@ -18,7 +18,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # رانر ubuntu-latest از قبل Android SDK دارد؛ فقط مجوزها و بستهٔ لازم را نصب می‌کنیم
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -30,7 +29,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # اگر سورس مستقیم در ریشه است همان را می‌سازد؛ وگرنه جدیدترین فایل ZIP ریشه را استخراج می‌کند.
       - name: Locate source
         run: |
           if [ -f settings.gradle.kts ] && [ -f app/build.gradle.kts ]; then
@@ -46,7 +44,6 @@ jobs:
             echo "SRC=source" >> "$GITHUB_ENV"
           fi
 
-      # تست‌های واحد فیلتر؛ شکست آن‌ها مانع ساخت APK نمی‌شود
       - name: Unit tests
         continue-on-error: true
         run: gradle -p "$SRC" --no-daemon testDebugUnitTest
@@ -54,5 +51,13 @@ jobs:
       - name: Build APK
         run: gradle -p "$SRC" --no-daemon clean assembleDebug
 
+      - name: Show built APKs
+        run: find . -name "*.apk" -type f
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
+        with:
+          name: SmsGuard-debug-apk
+          path: |
+            **/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
