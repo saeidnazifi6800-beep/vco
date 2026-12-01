@@ -1,55 +1,49 @@
-
-name: Build SmsGuard 3.8
+name: SmsGuard Build
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'SmsGuard_3_8 (1).zip'
-      - '.github/workflows/android.yml'
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK
-        uses: android-actions/setup-android@v3
+      # رانر ubuntu-latest از قبل Android SDK دارد؛ فقط مجوزها و بستهٔ لازم را نصب می‌کنیم
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          cmdline-tools-version: 'latest'
+          gradle-version: '8.9'
 
-      - name: Install SDK packages
+      # اگر سورس مستقیم در ریشه است همان را می‌سازد؛ وگرنه جدیدترین فایل ZIP ریشه را استخراج می‌کند.
+      - name: Locate source
         run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0"
+          if [ -f settings.gradle.kts ] && [ -f app/build.gradle.kts ]; then
+            echo "SRC=." >> "$GITHUB_ENV"
+          else
+            ZIP=$(ls -t *.zip 2>/dev/null | head -n 1)
+            test -n "$ZIP" || { echo "هیچ فایل ZIP در ریشهٔ مخزن پیدا نشد"; exit 1; }
+            echo "Using $ZIP"
+            rm -rf source && mkdir -p source
+            unzip -oq "$ZIP" -d source
+            test -f source/settings.gradle.kts
+            test -f source/app/build.gradle.kts
+            echo "SRC=source" >> "$GITHUB_ENV"
+          fi
 
-      - name: Accept licenses
-        run: yes | sdkmanager --licenses
-
-      - name: Extract project
-        run: |
-          unzip -o "SmsGuard_3_8 (1).zip" -d source
-
-      - name: Build APK
-        run: |
-          cd source
-          PROJECT_DIR=$(find . \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs dirname)
-          cd "$PROJECT_DIR"
-          gradle assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: SmsGuard-3.8-APK
-          path: source/**/build/outputs/apk/debug/*.apk
+      # تست‌های واحد فیلت
