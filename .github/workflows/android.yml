@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -46,4 +46,13 @@ jobs:
             echo "SRC=source" >> "$GITHUB_ENV"
           fi
 
-      # تست‌های واحد فیلت
+      # تست‌های واحد فیلتر؛ شکست آن‌ها مانع ساخت APK نمی‌شود
+      - name: Unit tests
+        continue-on-error: true
+        run: gradle -p "$SRC" --no-daemon testDebugUnitTest
+
+      - name: Build APK
+        run: gradle -p "$SRC" --no-daemon clean assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
