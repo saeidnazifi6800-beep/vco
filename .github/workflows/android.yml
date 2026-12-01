@@ -22,26 +22,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept SDK licenses
-        run: yes | sdkmanager --licenses
-
       - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 'latest'
+
+      - name: Install SDK packages
         run: |
-          sdkmanager \
+          sdkmanager --install \
             "platform-tools" \
             "platforms;android-34" \
             "build-tools;34.0.0"
 
-      - name: Extract ZIP
+      - name: Accept licenses
+        run: yes | sdkmanager --licenses
+
+      - name: Extract project
         run: |
           unzip -o "SmsGuard_3_8 (1).zip" -d source
-
-      - name: Find Gradle project
-        run: |
-          find source \( -name settings.gradle -o -name settings.gradle.kts \)
 
       - name: Build APK
         run: |
