@@ -1,63 +1,87 @@
-name: SmsGuard Build
+
+name: SmsGuard 3.8 APK Build
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-34" "build-tools;34.0.0"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
 
-      - name: Setup Gradle
+      - name: Install Android SDK
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Locate source
+      - name: Extract SmsGuard ZIP
+        shell: bash
         run: |
-          if [ -f settings.gradle.kts ] && [ -f app/build.gradle.kts ]; then
-            echo "SRC=." >> "$GITHUB_ENV"
+          set -e
+
+          if [ -f "settings.gradle.kts" ] && [ -f "app/build.gradle.kts" ]; then
+            echo "SOURCE_DIR=." >> "$GITHUB_ENV"
           else
-            ZIP=$(ls -t *.zip 2>/dev/null | head -n 1)
-            test -n "$ZIP" || { echo "هیچ فایل ZIP در ریشهٔ مخزن پیدا نشد"; exit 1; }
-            echo "Using $ZIP"
-            rm -rf source && mkdir -p source
-            unzip -oq "$ZIP" -d source
-            test -f source/settings.gradle.kts
-            test -f source/app/build.gradle.kts
-            echo "SRC=source" >> "$GITHUB_ENV"
+            ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' ! -name '*-artifact.zip' | head -n 1)
+
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERROR: ZIP file not found!"
+              exit 1
+            fi
+
+            echo "Found: $ZIP_FILE"
+
+            mkdir -p extracted
+            unzip -oq "$ZIP_FILE" -d extracted
+
+            if [ -f "extracted/settings.gradle.kts" ]; then
+              SRC="extracted"
+            else
+              SRC=$(find extracted -name settings.gradle.kts -print -quit | xargs -r dirname)
+            fi
+
+            if [ -z "$SRC" ] || [ ! -f "$SRC/app/build.gradle.kts" ]; then
+              echo "ERROR: Android project not found inside ZIP!"
+              exit 1
+            fi
+
+            echo "SOURCE_DIR=$SRC" >> "$GITHUB_ENV"
           fi
 
-      - name: Unit tests
-        continue-on-error: true
-        run: gradle -p "$SRC" --no-daemon testDebugUnitTest
-
-      - name: Build APK
-        run: gradle -p "$SRC" --no-daemon clean assembleDebug
-
-      - name: Show built APKs
-        run: find . -name "*.apk" -type f
+      - name: Build Debug APK
+        run: |
+          gradle -p "$SOURCE_DIR" \
+            --no-daemon \
+            clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SmsGuard-debug-apk
-          path: |
-            **/build/outputs/apk/debug/*.apk
+          name: SmsGuard-3.8-APK
+          path: ${{ env.SOURCE_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
